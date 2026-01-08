@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Noise Level Live | Real-time Noise Pollution Measurement</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+    <script src="https://unpkg.com/feather-icons"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        .gradient-bg {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+        }
+        .noise-meter {
+            height: 300px;
+            width: 300px;
+            border-radius: 50%;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+        }
+        .noise-level {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 2;
+        }
+        .meter-fill {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: linear-gradient(to top, #00c6ff, #0072ff);
+            transition: height 0.3s ease;
+            z-index: 1;
+        }
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(0, 194, 255, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(0, 194, 255, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(0, 194, 255, 0); }
+        }
+        .popup {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.95);
+            color: #1e3c72;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            z-index: 1000;
+            max-width: 400px;
+            text-align: center;
+            display: none;
+        }
+        .popup.show {
+            display: block;
+        }
+        .popup-close {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            cursor: pointer;
+            font-size: 20px;
+            color: #1e3c72;
+        }
+        #noiseMap {
+            height: 400px;
+            width: 100%;
+            border-radius: 12px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+        }
+    </style>
+</head>
+<body class="min-h-screen gradient-bg text-white">
+    <div class="container mx-auto px-4 py-12">
+        <header class="text-center mb-16" data-aos="fade-down">
+            <h1 class="text-4xl md:text-6xl font-bold mb-4">Noise Level Live</h1>
+            <p class="text-xl md:text-2xl opacity-80">Real-time noise pollution measurement using your device microphone</p>
+        </header>
+
+        <main class="flex flex-col items-center">
+            <div class="noise-meter mb-12 pulse" id="noiseMeter">
+                <div class="meter-fill" id="meterFill"></div>
+                <div class="noise-level">
+                    <span class="text-5xl font-bold" id="decibelValue">--</span>
+                    <span class="text-lg opacity-80">dB</span>
+                </div>
+            </div>
+
+          
+        
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8 w-full max-w-6xl mb-16">
+                <div class="bg-white bg-opacity-10 backdrop-blur-lg rounded-xl p-6" data-aos="fade-up" data-aos-delay="100">
+                    <div class="flex items-center mb-4">
+                        <i data-feather="mic" class="mr-3"></i>
+                        <h3 class="text-xl font-semibold">Current Level</h3>
+                    </div>
+                    <div class="flex items-end">
+                        <span class="text-3xl font-bold" id="currentLevel">--</span>
+                        <span class="text-lg opacity-80 ml-1">dB</span>
+                    </div>
+                    <p class="text-sm opacity-70 mt-2" id="noiseSource">--</p>
+                </div>
+
+                <div class="bg-white bg-opacity-10 backdrop-blur-lg rounded-xl p-6" data-aos="fade-up" data-aos-delay="200">
+                    <div class="flex items-center mb-4">
+                        <i data-feather="activity" class="mr-3"></i>
+                        <h3 class="text-xl font-semibold">Average</h3>
+                    </div>
+                    <div class="flex items-end">
+                        <span class="text-3xl font-bold" id="averageLevel">--</span>
+                        <span class="text-lg opacity-80 ml-1">dB</span>
+                    </div>
+                </div>
+
+                <div class="bg-white bg-opacity-10 backdrop-blur-lg rounded-xl p-6" data-aos="fade-up" data-aos-delay="300">
+                    <div class="flex items-center mb-4">
+                        <i data-feather="alert-triangle" class="mr-3"></i>
+                        <h3 class="text-xl font-semibold">Peak</h3>
+                    </div>
+                    <div class="flex items-end">
+                        <span class="text-3xl font-bold" id="peakLevel">--</span>
+                        <span class="text-lg opacity-80 ml-1">dB</span>
+                    </div>
+                    <p class="text-sm opacity-70 mt-2" id="vehicleFitness">--</p>
+                </div>
+            </div>
+
+            <div class="w-full max-w-4xl mb-16" data-aos="fade-up">
+                <div class="bg-white bg-opacity-10 backdrop-blur-lg rounded-xl p-6">
+                    <h3 class="text-xl font-semibold mb-4">Noise Map</h3>
+                    <div id="noiseMap"></div>
+                </div>
+            </div>
+
+            <div class="w-full max-w-2xl text-center mb-16" data-aos="fade-up">
+                <button id="startButton" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-4 px-8 rounded-full text-lg transition-all duration-300 flex items-center mx-auto">
+                    <i data-feather="mic" class="mr-2"></i>
+                    Start Measurement
+                </button>
+                <p class="text-sm opacity-70 mt-4">We respect your privacy. Audio processing happens locally in your browser.</p>
+            </div>
+
+            <div class="w-full max-w-4xl" data-aos="fade-up">
+                <div class="bg-white bg-opacity-10 backdrop-blur-lg rounded-xl p-6">
+                    <h3 class="text-xl font-semibold mb-4">Noise Level Reference</h3>
+                    <div class="space-y-3">
+                        <div class="flex items-center">
+                            <div class="w-3 h-3 rounded-full bg-green-500 mr-3"></div>
+                            <span>0-30 dB: Very quiet (Whisper, Library)</span>
+                        </div>
+                        <div class="flex items-center">
+                            <div class="w-3 h-3 rounded-full bg-blue-500 mr-3"></div>
+                            <span>30-60 dB: Moderate (Normal conversation, Office)</span>
+                        </div>
+                        <div class="flex items-center">
+                            <div class="w-3 h-3 rounded-full bg-yellow-500 mr-3"></div>
+                            <span>60-80 dB: Loud (Vacuum cleaner, Busy street)</span>
+                        </div>
+                        <div class="flex items-center">
+                            <div class="w-3 h-3 rounded-full bg-orange-500 mr-3"></div>
+                            <span>80-100 dB: Very loud (Motorcycle, Lawn mower)</span>
+                        </div>
+                        <div class="flex items-center">
+                            <div class="w-3 h-3 rounded-full bg-red-500 mr-3"></div>
+                            <span>100+ dB: Dangerous (Rock concert, Jet engine)</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Popup for environment safety -->
+            <div class="popup" id="safetyPopup">
+                <span class="popup-close" id="closePopup">&times;</span>
+                <h3 class="text-xl font-semibold mb-3">Environment Safety</h3>
+                <p id="safetyMessage">Measuring noise level...</p>
+            </div>
+        </main>
+
+        <footer class="text-center mt-20 opacity-70 text-sm">
+            <p>© 2023 Noise Level Live. All rights reserved.</p>
+        </footer>
+    </div>
+
+    <script>
+        AOS.init();
+        feather.replace();
+
+        // Audio context and variables
+        let audioContext;
+        let analyser;
+        let microphone;
+        let isMeasuring = false;
+        let dataArray;
+        let chart;
+        let decibelHistory = [];
+        let timeLabels = [];
+        const maxHistoryLength = 30; // Show last 30 seconds
+        let averageDecibel = 0;
+        let peakDecibel = 0;
+        let map;
+        let marker;
+
+
+        // Initialize map
+        function initMap(lat = 0, lng = 0) {
+            map = L.map('noiseMap').setView([lat, lng], 13);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(map);
+            marker = L.circleMarker([lat, lng], {
+                radius: 8,
+                fillColor: '#00ff00',
+                color: '#ffffff',
+                weight: 1,
+                opacity: 1,
+                fillOpacity: 0.8
+            }).addTo(map);
+        }
+
+        // Update map marker
+        function updateMap(lat, lng, decibels) {
+            let color;
+            if (decibels < 60) color = '#00ff00'; // Safe
+            else if (decibels < 80) color = '#ffbb00'; // Loud
+            else if (decibels < 100) color = '#ff6600'; // Very loud
+            else color = '#ff0000'; // Dangerous
+            if (marker) {
+                marker.setLatLng([lat, lng]);
+                marker.setStyle({ fillColor: color });
+                marker.bindPopup(`Noise Level: ${Math.round(decibels)} dB`).openPopup();
+            } else {
+                marker = L.circleMarker([lat, lng], {
+                    radius: 8,
+                    fillColor: color,
+                    color: '#ffffff',
+                    weight: 1,
+                    opacity: 1,
+                    fillOpacity: 0.8
+                }).addTo(map).bindPopup(`Noise Level: ${Math.round(decibels)} dB`).openPopup();
+            }
+            map.setView([lat, lng], 13);
+        }
+
+        // Popup elements
+        const safetyPopup = document.getElementById('safetyPopup');
+        const safetyMessage = document.getElementById('safetyMessage');
+        const closePopup = document.getElementById('closePopup');
+
+        // Close popup event
+        closePopup.addEventListener('click', () => {
+            safetyPopup.classList.remove('show');
+        });
+
+        // Start/stop measurement
+        document.getElementById('startButton').addEventListener('click', async function() {
+            if (!isMeasuring) {
+                try {
+                    // Request microphone access
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    
+                    // Initialize audio context
+                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    analyser = audioContext.createAnalyser();
+                    analyser.fftSize = 2048;
+                    
+                    microphone = audioContext.createMediaStreamSource(stream);
+                    microphone.connect(analyser);
+                    
+                    dataArray = new Uint8Array(analyser.frequencyBinCount);
+                    
+                    isMeasuring = true;
+                    this.innerHTML = '<i data-feather="mic-off" class="mr-2"></i> Stop Measurement';
+                    feather.replace();
+                    
+                    // Show popup
+                    safetyPopup.classList.add('show');
+                    safetyMessage.textContent = 'Measuring noise level...';
+                    
+                    // Initialize map with default coordinates
+                    initMap();
+                    
+                    // Start geolocation
+                    if (navigator.geolocation) {
+                        navigator.geolocation.watchPosition(
+                            (position) => {
+                                updateMap(position.coords.latitude, position.coords.longitude, decibelHistory.length ? decibelHistory[decibelHistory.length - 1] : 0);
+                            },
+                            (error) => {
+                                console.error('Geolocation error:', error);
+                                alert('Could not access location. Map will show default coordinates.');
+                            },
+                            { enableHighAccuracy: true }
+                        );
+                    }
+                    
+                    // Start measuring loop
+                    measureNoise();
+                } catch (error) {
+                    console.error('Error accessing microphone:', error);
+                    alert('Could not access microphone. Please ensure you have granted permission.');
+                }
+            } else {
+                // Stop measurement
+                if (microphone) {
+                    microphone.disconnect();
+                }
+                if (audioContext) {
+                    audioContext.close();
+                }
+                
+                isMeasuring = false;
+                this.innerHTML = '<i data-feather="mic" class="mr-2"></i> Start Measurement';
+                feather.replace();
+                
+                // Hide popup
+                safetyPopup.classList.remove('show');
+            }
+        });
+
+        // Measure noise level
+        function measureNoise() {
+            if (!isMeasuring) return;
+            
+            analyser.getByteTimeDomainData(dataArray);
+            
+            // Calculate RMS (root mean square) of the audio samples
+            let sum = 0;
+            for (let i = 0; i < dataArray.length; i++) {
+                const sample = (dataArray[i] - 128) / 128;
+                sum += sample * sample;
+            }
+            const rms = Math.sqrt(sum / dataArray.length);
+            
+            // Convert to decibels (approximation)
+            let decibels = 20 * Math.log10(rms);
+            decibels = Math.max(0, decibels + 60); // Adjust to more meaningful range
+            
+            // Update UI
+            updateUI(decibels);
+            
+            // Continue measuring
+            requestAnimationFrame(measureNoise);
+        }
+
+        // Update UI with new decibel value
+        function updateUI(decibels) {
+            // Update meter
+            const meterFill = document.getElementById('meterFill');
+            const fillHeight = Math.min(100, decibels / 1.2);
+            meterFill.style.height = `${fillHeight}%`;
+            
+            // Update color and safety text
+            let meterColor;
+            let safetyText;
+            let noiseSource;
+            if (decibels < 30) {
+                meterColor = 'rgba(74, 222, 128, 0.7)';
+                safetyText = 'Very Safe: The environment is very quiet, similar to a whisper or a library. No risk to hearing.';
+                noiseSource = 'Quiet Environment (e.g., Whisper, Library)';
+            } else if (decibels < 60) {
+                meterColor = 'rgba(96, 165, 250, 0.7)';
+                safetyText = 'Safe: The noise level is moderate, like a normal conversation or office setting. Safe for prolonged exposure.';
+                noiseSource = 'Moderate Noise (e.g., Normal Conversation, Office)';
+            } else if (decibels < 80) {
+                meterColor = 'rgba(234, 179, 8, 0.7)';
+                safetyText = 'Moderately Safe: The noise is loud, similar to a vacuum cleaner or busy street. Limit exposure to avoid discomfort.';
+                noiseSource = 'Loud Noise (e.g., Vacuum Cleaner, Busy Street)';
+            } else if (decibels < 100) {
+                meterColor = 'rgba(249, 115, 22, 0.7)';
+                safetyText = 'Caution: The noise is very loud, like a motorcycle or lawn mower. Prolonged exposure may cause hearing damage.';
+                noiseSource = 'Very Loud Noise (e.g., Motorcycle, Lawn Mower)';
+            } else {
+                meterColor = 'rgba(239, 68, 68, 0.7)';
+                safetyText = 'Dangerous: The noise level is extremely high, similar to a rock concert or jet engine. Immediate hearing protection is recommended.';
+                noiseSource = 'Dangerous Noise (e.g., Rock Concert, Jet Engine)';
+            }
+            meterFill.style.background = `linear-gradient(to top, ${meterColor}, ${meterColor.replace('0.7', '1')})`;
+            
+            // Update popup message
+            safetyMessage.textContent = safetyText;
+            
+            // Update noise source
+            document.getElementById('noiseSource').textContent = `Source: ${noiseSource}`;
+            
+            // Update vehicle fitness
+            const vehicleFitness = document.getElementById('vehicleFitness');
+            if (decibels > 80) {
+                vehicleFitness.textContent = 'Unfit Vehicle (High Noise)';
+                vehicleFitness.style.color = '#ff0000';
+            } else {
+                vehicleFitness.textContent = 'Vehicle Noise Within Limits';
+                vehicleFitness.style.color = '#00ff00';
+            }
+            
+            // Update numeric display
+            document.getElementById('decibelValue').textContent = Math.round(decibels);
+            document.getElementById('currentLevel').textContent = Math.round(decibels);
+            
+            // Update history and time labels
+            decibelHistory.push(decibels);
+            const now = new Date();
+            timeLabels.push(now.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+            if (decibelHistory.length > maxHistoryLength) {
+                decibelHistory.shift();
+                timeLabels.shift();
+            }
+            
+            // Calculate average and peak
+            const sum = decibelHistory.reduce((a, b) => a + b, 0);
+            averageDecibel = sum / decibelHistory.length;
+            peakDecibel = Math.max(...decibelHistory);
+            
+            document.getElementById('averageLevel').textContent = Math.round(averageDecibel);
+            document.getElementById('peakLevel').textContent = Math.round(peakDecibel);
+            
+            // Update chart
+            chart.data.labels = timeLabels;
+            chart.data.datasets[0].data = decibelHistory;
+            chart.update();
+            
+            // Update map if geolocation is available
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        updateMap(position.coords.latitude, position.coords.longitude, decibels);
+                    },
+                    (error) => {
+                        console.error('Geolocation error:', error);
+                    }
+                );
+            }
+        }
+    </script>
+</body>
+</html>
